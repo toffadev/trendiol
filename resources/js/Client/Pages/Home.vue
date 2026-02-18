@@ -4,28 +4,18 @@ import { router } from '@inertiajs/vue3'
 import MainLayout from '@client/Layouts/MainLayout.vue'
 import { Link } from '@inertiajs/vue3'
 
-// Layout declaration for Inertia
 defineOptions({ layout: MainLayout })
 
 const props = defineProps({
-  popularProducts: {
-    type: Array,
-    default: () => []
-  },
-  suggestedProducts: {
-    type: Array,
-    default: () => []
-  },
-  topCategories: {
-    type: Array,
-    default: () => []
-  }
+  popularProducts:  { type: Array, default: () => [] },
+  suggestedProducts:{ type: Array, default: () => [] },
+  topCategories:    { type: Array, default: () => [] }
 })
 
-const favorites = ref(new Set())
-const carouselRef = ref(null)
+const favorites             = ref(new Set())
+const carouselRef           = ref(null)
 const selectedCategoryIndex = ref(0)
-const addingToCart = ref(new Set())
+const addingToCart          = ref(new Set())
 
 const selectedCategoryProducts = computed(() => {
   if (props.topCategories.length === 0) return []
@@ -37,39 +27,42 @@ const selectedCategoryName = computed(() => {
   return props.topCategories[selectedCategoryIndex.value]?.category.name || ''
 })
 
-const selectCategory = (index) => {
-  selectedCategoryIndex.value = index
-}
+const selectCategory = (index) => { selectedCategoryIndex.value = index }
 
 const toggleFavorite = (productId) => {
-  if (favorites.value.has(productId)) {
-    favorites.value.delete(productId)
-  } else {
-    favorites.value.add(productId)
-  }
+  if (favorites.value.has(productId)) favorites.value.delete(productId)
+  else favorites.value.add(productId)
   favorites.value = new Set(favorites.value)
 }
 
-const quickAddToCart = (productId) => {
-  addingToCart.value.add(productId)
+// ── Ajout rapide intelligent ─────────────────────────────────────────────────
+const quickAddToCart = (product) => {
+  // Produit avec tailles → rediriger vers la fiche produit
+  if (product.has_sizes) {
+    router.visit(route('product.show', product.slug))
+    return
+  }
 
+  // Produit sans tailles → ajout direct
+  addingToCart.value.add(product.id)
   router.post(route('cart.store'), {
-    product_id: productId,
+    product_id: product.id,
     quantity: 1,
     size: null,
     color: null,
   }, {
     preserveScroll: true,
-    onFinish: () => {
-      addingToCart.value.delete(productId)
-    }
+    onFinish: () => { addingToCart.value.delete(product.id) }
   })
 }
+// ────────────────────────────────────────────────────────────────────────────
 
 const scrollCarousel = (direction) => {
   if (!carouselRef.value) return
-  const amount = 260
-  carouselRef.value.scrollBy({ left: direction === 'left' ? -amount : amount, behavior: 'smooth' })
+  carouselRef.value.scrollBy({
+    left: direction === 'left' ? -260 : 260,
+    behavior: 'smooth'
+  })
 }
 
 const getStars = (rating) => {
@@ -82,16 +75,12 @@ const getStars = (rating) => {
   return stars
 }
 
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR'
-  }).format(price)
-}
+const formatPrice = (price) => new Intl.NumberFormat('fr-FR', {
+  style: 'currency', currency: 'EUR'
+}).format(price)
 
-const getProductImage = (product) => {
-  return product.main_image || 'https://via.placeholder.com/400x533?text=No+Image'
-}
+const getProductImage = (product) =>
+  product.main_image || 'https://via.placeholder.com/400x533?text=No+Image'
 </script>
 
 <template>
@@ -101,41 +90,30 @@ const getProductImage = (product) => {
     <section class="max-w-[1400px] mx-auto px-4 md:px-6 py-6">
       <div class="flex items-center justify-between mb-4">
         <h2 class="text-xl md:text-2xl font-bold text-gray-900">Produits populaires</h2>
-        <Link
-          :href="route('shop')"
-          class="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-[#f27a1a] transition-colors"
-        >
-          Voir tout
-          <i class="fas fa-chevron-right text-xs"></i>
+        <Link :href="route('shop')"
+          class="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-[#f27a1a] transition-colors">
+          Voir tout <i class="fas fa-chevron-right text-xs"></i>
         </Link>
       </div>
 
-      <!-- Carrousel -->
       <div class="relative">
-        <button
-          @click="scrollCarousel('left')"
-          class="hidden md:flex absolute -left-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white rounded-full items-center justify-center shadow-md hover:shadow-lg transition-shadow"
-        >
+        <button @click="scrollCarousel('left')"
+          class="hidden md:flex absolute -left-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white rounded-full items-center justify-center shadow-md hover:shadow-lg transition-shadow">
           <i class="fas fa-chevron-left text-gray-600"></i>
         </button>
-        <button
-          @click="scrollCarousel('right')"
-          class="hidden md:flex absolute -right-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white rounded-full items-center justify-center shadow-md hover:shadow-lg transition-shadow"
-        >
+        <button @click="scrollCarousel('right')"
+          class="hidden md:flex absolute -right-5 top-1/2 -translate-y-1/2 z-10 w-10 h-10 bg-white rounded-full items-center justify-center shadow-md hover:shadow-lg transition-shadow">
           <i class="fas fa-chevron-right text-gray-600"></i>
         </button>
 
-        <div
-          ref="carouselRef"
-          class="grid grid-cols-2 md:flex md:overflow-x-auto scrollbar-hide gap-3 md:gap-4 pb-2"
-        >
+        <div ref="carouselRef"
+          class="grid grid-cols-2 md:flex md:overflow-x-auto scrollbar-hide gap-3 md:gap-4 pb-2">
           <div
             v-for="product in popularProducts"
             :key="product.id"
             class="product-card bg-white rounded-lg overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 min-w-[200px] md:min-w-[240px] group relative"
           >
             <Link :href="`/shop/${product.slug}`" class="block">
-              <!-- Image avec ratio fixe -->
               <div class="relative aspect-[3/4] bg-gray-50 overflow-hidden">
                 <img
                   :src="getProductImage(product)"
@@ -143,7 +121,6 @@ const getProductImage = (product) => {
                   class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
 
-                <!-- Badge coton -->
                 <div v-if="product.badge === 'cotton'" class="absolute top-2 left-2 bg-white rounded-full p-2 shadow-md z-10">
                   <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
                     <circle cx="16" cy="16" r="15" fill="white" stroke="#e0e0e0"/>
@@ -152,53 +129,51 @@ const getProductImage = (product) => {
                   </svg>
                 </div>
 
-                <!-- Bouton favori -->
                 <button
                   @click.prevent.stop="toggleFavorite(product.id)"
                   class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-red-50 z-10"
                 >
-                  <i
-                    :class="favorites.has(product.id) ? 'fas fa-heart text-red-500' : 'far fa-heart text-gray-500'"
-                  ></i>
+                  <i :class="favorites.has(product.id) ? 'fas fa-heart text-red-500' : 'far fa-heart text-gray-500'"></i>
                 </button>
 
-                <!-- Bouton ajout rapide au panier -->
+                <!-- ── Bouton ajout rapide intelligent ── -->
                 <button
-                  @click.prevent.stop="quickAddToCart(product.id)"
+                  @click.prevent.stop="quickAddToCart(product)"
                   :disabled="addingToCart.has(product.id)"
                   class="quick-add-btn absolute bottom-2 left-2 right-2 bg-white text-gray-900 py-2 px-3 rounded-lg font-medium text-sm shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-[#f27a1a] hover:text-white disabled:opacity-50 z-10 flex items-center justify-center gap-2"
                 >
                   <i v-if="addingToCart.has(product.id)" class="fas fa-spinner fa-spin"></i>
+                  <i v-else-if="product.has_sizes" class="fas fa-ruler-horizontal"></i>
                   <i v-else class="fas fa-shopping-cart"></i>
-                  <span>{{ addingToCart.has(product.id) ? 'Ajout en cours…' : 'Ajouter au panier' }}</span>
+                  <span>
+                    {{ addingToCart.has(product.id)
+                        ? 'Ajout en cours…'
+                        : product.has_sizes
+                          ? 'Choisir la taille'
+                          : 'Ajouter au panier'
+                    }}
+                  </span>
                 </button>
+                <!-- ───────────────────────────────────── -->
               </div>
 
               <div class="p-3">
-                <h3 class="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 mb-1">
-                  {{ product.name }}
-                </h3>
-
+                <h3 class="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 mb-1">{{ product.name }}</h3>
                 <p class="text-[11px] mb-2" style="color: #f27a1a;">
                   <i class="fas fa-fire text-xs"></i>
                   {{ product.cart_info || `${product.cart_count || 0} personnes ont ce produit dans leur panier` }}
                 </p>
-
                 <div class="flex items-center gap-2 mb-2">
-                  <div class="flex items-center gap-1">
-                    <span class="text-xs font-semibold text-gray-900">{{ product.rating || 0 }}</span>
-                    <div class="inline-flex gap-0.5 text-xs">
-                      <template v-for="(star, i) in getStars(product.rating || 0)" :key="i">
-                        <i v-if="star === 'full'" class="fas fa-star" style="color: #ffa500;"></i>
-                        <i v-else-if="star === 'half'" class="fas fa-star-half-alt" style="color: #ffa500;"></i>
-                        <i v-else class="far fa-star text-gray-300"></i>
-                      </template>
-                    </div>
-                    <span class="text-xs text-gray-500">({{ product.reviews_count || 0 }} avis)</span>
+                  <span class="text-xs font-semibold text-gray-900">{{ product.rating || 0 }}</span>
+                  <div class="inline-flex gap-0.5 text-xs">
+                    <template v-for="(star, i) in getStars(product.rating || 0)" :key="i">
+                      <i v-if="star === 'full'" class="fas fa-star" style="color: #ffa500;"></i>
+                      <i v-else-if="star === 'half'" class="fas fa-star-half-alt" style="color: #ffa500;"></i>
+                      <i v-else class="far fa-star text-gray-300"></i>
+                    </template>
                   </div>
-                  <i v-if="product.has_free_shipping" class="fas fa-truck text-xs text-gray-400"></i>
+                  <span class="text-xs text-gray-500">({{ product.reviews_count || 0 }} avis)</span>
                 </div>
-
                 <p class="text-lg md:text-xl font-bold" style="color: #f27a1a;">{{ formatPrice(product.price) }}</p>
               </div>
             </Link>
@@ -229,7 +204,6 @@ const getProductImage = (product) => {
     <!-- Produits de la catégorie sélectionnée -->
     <section v-if="selectedCategoryProducts.length > 0" class="max-w-[1400px] mx-auto px-4 md:px-6 pb-6">
       <h2 class="text-xl md:text-2xl font-bold text-gray-900 mb-4">{{ selectedCategoryName }}</h2>
-
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
         <div
           v-for="product in selectedCategoryProducts"
@@ -238,28 +212,33 @@ const getProductImage = (product) => {
         >
           <Link :href="`/shop/${product.slug}`" class="block">
             <div class="relative aspect-[3/4] bg-gray-50 overflow-hidden">
-              <img
-                :src="getProductImage(product)"
-                :alt="product.name"
-                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-              <button
-                @click.prevent.stop="toggleFavorite(product.id)"
-                class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 z-10"
-              >
+              <img :src="getProductImage(product)" :alt="product.name"
+                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+
+              <button @click.prevent.stop="toggleFavorite(product.id)"
+                class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 z-10">
                 <i :class="favorites.has(product.id) ? 'fas fa-heart text-red-500' : 'far fa-heart text-gray-500'"></i>
               </button>
 
-              <!-- Ajout rapide -->
+              <!-- ── Bouton ajout rapide intelligent ── -->
               <button
-                @click.prevent.stop="quickAddToCart(product.id)"
+                @click.prevent.stop="quickAddToCart(product)"
                 :disabled="addingToCart.has(product.id)"
                 class="quick-add-btn absolute bottom-2 left-2 right-2 bg-white text-gray-900 py-2 px-3 rounded-lg font-medium text-xs shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-[#f27a1a] hover:text-white disabled:opacity-50 z-10 flex items-center justify-center gap-1"
               >
                 <i v-if="addingToCart.has(product.id)" class="fas fa-spinner fa-spin text-xs"></i>
+                <i v-else-if="product.has_sizes" class="fas fa-ruler-horizontal text-xs"></i>
                 <i v-else class="fas fa-shopping-cart text-xs"></i>
-                <span>{{ addingToCart.has(product.id) ? 'Ajout en cours…' : 'Ajouter au panier' }}</span>
+                <span>
+                  {{ addingToCart.has(product.id)
+                      ? 'Ajout en cours…'
+                      : product.has_sizes
+                        ? 'Choisir la taille'
+                        : 'Ajouter au panier'
+                  }}
+                </span>
               </button>
+              <!-- ───────────────────────────────────── -->
             </div>
             <div class="p-3">
               <h3 class="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 mb-2">{{ product.name }}</h3>
@@ -273,7 +252,6 @@ const getProductImage = (product) => {
     <!-- Section : Suggestions -->
     <section class="max-w-[1400px] mx-auto px-4 md:px-6 pb-12">
       <h2 class="text-xl md:text-2xl font-bold text-gray-900 mb-4">Vous aimerez peut-être aussi</h2>
-
       <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 md:gap-4">
         <div
           v-for="product in suggestedProducts"
@@ -282,28 +260,33 @@ const getProductImage = (product) => {
         >
           <Link :href="`/shop/${product.slug}`" class="block">
             <div class="relative aspect-[3/4] bg-gray-50 overflow-hidden">
-              <img
-                :src="getProductImage(product)"
-                :alt="product.name"
-                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-              <button
-                @click.prevent.stop="toggleFavorite(product.id)"
-                class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 z-10"
-              >
+              <img :src="getProductImage(product)" :alt="product.name"
+                class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+
+              <button @click.prevent.stop="toggleFavorite(product.id)"
+                class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 z-10">
                 <i :class="favorites.has(product.id) ? 'fas fa-heart text-red-500' : 'far fa-heart text-gray-500'"></i>
               </button>
 
-              <!-- Ajout rapide -->
+              <!-- ── Bouton ajout rapide intelligent ── -->
               <button
-                @click.prevent.stop="quickAddToCart(product.id)"
+                @click.prevent.stop="quickAddToCart(product)"
                 :disabled="addingToCart.has(product.id)"
                 class="quick-add-btn absolute bottom-2 left-2 right-2 bg-white text-gray-900 py-2 px-3 rounded-lg font-medium text-xs shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-[#f27a1a] hover:text-white disabled:opacity-50 z-10 flex items-center justify-center gap-1"
               >
                 <i v-if="addingToCart.has(product.id)" class="fas fa-spinner fa-spin text-xs"></i>
+                <i v-else-if="product.has_sizes" class="fas fa-ruler-horizontal text-xs"></i>
                 <i v-else class="fas fa-shopping-cart text-xs"></i>
-                <span>{{ addingToCart.has(product.id) ? 'Ajout en cours…' : 'Ajouter au panier' }}</span>
+                <span>
+                  {{ addingToCart.has(product.id)
+                      ? 'Ajout en cours…'
+                      : product.has_sizes
+                        ? 'Choisir la taille'
+                        : 'Ajouter au panier'
+                  }}
+                </span>
               </button>
+              <!-- ───────────────────────────────────── -->
             </div>
             <div class="p-3">
               <h3 class="text-xs md:text-sm font-medium text-gray-900 line-clamp-2 mb-2">{{ product.name }}</h3>
@@ -320,18 +303,9 @@ const getProductImage = (product) => {
 <style scoped>
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-
 .product-card:hover .favorite-btn,
-.product-card:hover .quick-add-btn {
-  opacity: 1;
-}
-
-.favorite-btn,
-.quick-add-btn {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
+.product-card:hover .quick-add-btn { opacity: 1; }
+.favorite-btn, .quick-add-btn { opacity: 0; transition: opacity 0.2s; }
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;

@@ -7,30 +7,15 @@ import { Link } from '@inertiajs/vue3'
 defineOptions({ layout: MainLayout })
 
 const props = defineProps({
-  products: {
-    type: Object,
-    required: true
-  },
-  currentCategory: {
-    type: Object,
-    default: null
-  },
-  breadcrumb: {
-    type: Array,
-    default: () => []
-  },
-  filterCategories: {
-    type: Array,
-    default: () => []
-  },
-  filters: {
-    type: Object,
-    default: () => ({})
-  }
+  products: { type: Object, required: true },
+  currentCategory: { type: Object, default: null },
+  breadcrumb: { type: Array, default: () => [] },
+  filterCategories: { type: Array, default: () => [] },
+  filters: { type: Object, default: () => ({}) }
 })
 
-const favorites = ref(new Set())
-const addingToCart = ref(new Set())
+const favorites      = ref(new Set())
+const addingToCart   = ref(new Set())
 const filterSections = ref({
   category: true,
   brand: false,
@@ -39,58 +24,54 @@ const filterSections = ref({
   price: false,
 })
 
-const selectedCategories = ref([])
 const minPrice = ref(props.filters.min_price || '')
 const maxPrice = ref(props.filters.max_price || '')
-const sortBy = ref(props.filters.sort || 'bestsellers')
+const sortBy   = ref(props.filters.sort || 'bestsellers')
 
 const toggleFilterSection = (section) => {
   filterSections.value[section] = !filterSections.value[section]
 }
 
 const toggleFavorite = (productId) => {
-  if (favorites.value.has(productId)) {
-    favorites.value.delete(productId)
-  } else {
-    favorites.value.add(productId)
-  }
+  if (favorites.value.has(productId)) favorites.value.delete(productId)
+  else favorites.value.add(productId)
   favorites.value = new Set(favorites.value)
 }
 
-const quickAddToCart = (productId) => {
-  addingToCart.value.add(productId)
+// ── Ajout rapide intelligent ─────────────────────────────────────────────────
+const quickAddToCart = (product) => {
+  // Produit avec tailles → rediriger vers la fiche produit
+  if (product.has_sizes) {
+    router.visit(route('product.show', product.slug))
+    return
+  }
 
+  // Produit sans tailles → ajout direct
+  addingToCart.value.add(product.id)
   router.post(route('cart.store'), {
-    product_id: productId,
+    product_id: product.id,
     quantity: 1,
     size: null,
     color: null,
   }, {
     preserveScroll: true,
-    onFinish: () => {
-      addingToCart.value.delete(productId)
-    }
+    onFinish: () => { addingToCart.value.delete(product.id) }
   })
 }
+// ────────────────────────────────────────────────────────────────────────────
 
 const applyFilters = () => {
   const params = {}
-
   if (props.filters.search) params.search = props.filters.search
   if (minPrice.value) params.min_price = minPrice.value
   if (maxPrice.value) params.max_price = maxPrice.value
   if (sortBy.value) params.sort = sortBy.value
   if (props.currentCategory) params.category = props.currentCategory.slug
 
-  router.get(route('shop'), params, {
-    preserveState: true,
-    preserveScroll: true
-  })
+  router.get(route('shop'), params, { preserveState: true, preserveScroll: true })
 }
 
-const handleSortChange = () => {
-  applyFilters()
-}
+const handleSortChange = () => { applyFilters() }
 
 const goToCategory = (categorySlug) => {
   router.get(route('shop', { category: categorySlug }))
@@ -106,22 +87,16 @@ const getStars = (rating) => {
   return stars
 }
 
-const formatPrice = (price) => {
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR'
-  }).format(price)
-}
+const formatPrice = (price) => new Intl.NumberFormat('fr-FR', {
+  style: 'currency', currency: 'EUR'
+}).format(price)
 
-const getProductImage = (product) => {
-  return product.main_image || 'https://via.placeholder.com/400x533?text=No+Image'
-}
+const getProductImage = (product) =>
+  product.main_image || 'https://via.placeholder.com/400x533?text=No+Image'
 
 const goToPage = (page) => {
   if (page < 1 || page > props.products.last_page) return
-
-  const params = { page, ...props.filters }
-  router.get(route('shop'), params, {
+  router.get(route('shop'), { page, ...props.filters }, {
     preserveState: true,
     preserveScroll: false
   })
@@ -154,7 +129,6 @@ const pageTitle = computed(() => {
         <!-- Sidebar Filtres -->
         <aside class="hidden lg:block w-64 flex-shrink-0 bg-white rounded-lg p-5" style="height: fit-content;">
 
-          <!-- Filtre Catégorie -->
           <div class="border-b border-gray-200 pb-4 mb-4">
             <div class="flex justify-between items-center cursor-pointer mb-3" @click="toggleFilterSection('category')">
               <h3 class="text-base font-bold text-gray-900">Catégorie</h3>
@@ -178,7 +152,6 @@ const pageTitle = computed(() => {
             </div>
           </div>
 
-          <!-- Filtre Prix -->
           <div class="pb-4 border-b border-gray-200 mb-4">
             <div class="flex justify-between items-center cursor-pointer mb-3" @click="toggleFilterSection('price')">
               <h3 class="text-base font-bold text-gray-900">Prix</h3>
@@ -186,30 +159,19 @@ const pageTitle = computed(() => {
             </div>
             <div v-if="filterSections.price" class="space-y-3">
               <div class="flex gap-2 items-center">
-                <input
-                  v-model="minPrice"
-                  type="number"
-                  placeholder="Min"
-                  class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]"
-                />
+                <input v-model="minPrice" type="number" placeholder="Min"
+                  class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]" />
                 <span class="text-gray-400">–</span>
-                <input
-                  v-model="maxPrice"
-                  type="number"
-                  placeholder="Max"
-                  class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]"
-                />
+                <input v-model="maxPrice" type="number" placeholder="Max"
+                  class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]" />
               </div>
-              <button
-                @click="applyFilters"
-                class="w-full bg-[#f27a1a] text-white py-2 rounded text-sm font-medium hover:bg-[#e06910] transition-colors"
-              >
+              <button @click="applyFilters"
+                class="w-full bg-[#f27a1a] text-white py-2 rounded text-sm font-medium hover:bg-[#e06910] transition-colors">
                 Appliquer
               </button>
             </div>
           </div>
 
-          <!-- Filtre Marque (désactivé) -->
           <div class="border-b border-gray-200 pb-4 mb-4 opacity-50">
             <div class="flex justify-between items-center mb-3">
               <h3 class="text-base font-bold text-gray-900">Marque</h3>
@@ -218,7 +180,6 @@ const pageTitle = computed(() => {
             <p class="text-xs text-gray-500">Bientôt disponible…</p>
           </div>
 
-          <!-- Filtre Couleur (désactivé) -->
           <div class="border-b border-gray-200 pb-4 mb-4 opacity-50">
             <div class="flex justify-between items-center mb-3">
               <h3 class="text-base font-bold text-gray-900">Couleur</h3>
@@ -227,7 +188,6 @@ const pageTitle = computed(() => {
             <p class="text-xs text-gray-500">Bientôt disponible…</p>
           </div>
 
-          <!-- Filtre Taille (désactivé) -->
           <div class="pb-4 opacity-50">
             <div class="flex justify-between items-center mb-3">
               <h3 class="text-base font-bold text-gray-900">Taille</h3>
@@ -240,7 +200,6 @@ const pageTitle = computed(() => {
         <!-- Section Produits -->
         <div class="flex-1">
 
-          <!-- En-tête -->
           <div class="flex items-center justify-between mb-6">
             <div>
               <h1 class="text-2xl font-bold text-gray-900 mb-1">
@@ -254,11 +213,8 @@ const pageTitle = computed(() => {
             </div>
             <div class="flex items-center gap-3">
               <span class="text-sm text-gray-600">Trier par</span>
-              <select
-                v-model="sortBy"
-                @change="handleSortChange"
-                class="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]"
-              >
+              <select v-model="sortBy" @change="handleSortChange"
+                class="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#f27a1a]">
                 <option value="bestsellers">Meilleures ventes</option>
                 <option value="price_asc">Prix croissant</option>
                 <option value="price_desc">Prix décroissant</option>
@@ -282,7 +238,6 @@ const pageTitle = computed(() => {
                     class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
 
-                  <!-- Badge Meilleures ventes -->
                   <div
                     v-if="product.is_featured"
                     class="absolute top-2 left-2 bg-gradient-to-r from-[#ff4757] to-[#ff6348] text-white px-2.5 py-1.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 z-10 shadow-md"
@@ -291,7 +246,6 @@ const pageTitle = computed(() => {
                     Meilleure vente
                   </div>
 
-                  <!-- Bouton favori -->
                   <button
                     @click.prevent.stop="toggleFavorite(product.id)"
                     class="favorite-btn absolute top-2 right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-red-50 z-10"
@@ -299,16 +253,25 @@ const pageTitle = computed(() => {
                     <i :class="favorites.has(product.id) ? 'fas fa-heart text-red-500' : 'far fa-heart text-gray-500'"></i>
                   </button>
 
-                  <!-- Ajout rapide au panier -->
+                  <!-- ── Bouton ajout rapide intelligent ── -->
                   <button
-                    @click.prevent.stop="quickAddToCart(product.id)"
+                    @click.prevent.stop="quickAddToCart(product)"
                     :disabled="addingToCart.has(product.id)"
                     class="quick-add-btn absolute bottom-2 left-2 right-2 bg-white text-gray-900 py-2 px-3 rounded-lg font-medium text-sm shadow-md transition-all duration-200 opacity-0 group-hover:opacity-100 hover:bg-[#f27a1a] hover:text-white disabled:opacity-50 z-10 flex items-center justify-center gap-2"
                   >
                     <i v-if="addingToCart.has(product.id)" class="fas fa-spinner fa-spin"></i>
+                    <i v-else-if="product.has_sizes" class="fas fa-ruler-horizontal"></i>
                     <i v-else class="fas fa-shopping-cart"></i>
-                    <span>{{ addingToCart.has(product.id) ? 'Ajout en cours…' : 'Ajouter au panier' }}</span>
+                    <span>
+                      {{ addingToCart.has(product.id)
+                          ? 'Ajout en cours…'
+                          : product.has_sizes
+                            ? 'Choisir la taille'
+                            : 'Ajouter au panier'
+                      }}
+                    </span>
                   </button>
+                  <!-- ───────────────────────────────────── -->
                 </div>
 
                 <div class="p-3">
@@ -322,7 +285,6 @@ const pageTitle = computed(() => {
                     </span>
                   </div>
 
-                  <!-- Étoiles -->
                   <div class="flex items-center gap-2 mb-2">
                     <span class="text-xs font-semibold">{{ product.rating }}</span>
                     <div class="inline-flex gap-0.5 text-xs">
@@ -353,23 +315,14 @@ const pageTitle = computed(() => {
             <button
               @click="goToPage(products.current_page - 1)"
               :disabled="products.current_page === 1"
-              :class="[
-                'px-3 py-2 border rounded transition-colors',
-                products.current_page === 1
-                  ? 'border-gray-200 text-gray-400 cursor-not-allowed'
-                  : 'border-gray-300 hover:border-[#f27a1a]'
-              ]"
+              :class="['px-3 py-2 border rounded transition-colors',
+                products.current_page === 1 ? 'border-gray-200 text-gray-400 cursor-not-allowed' : 'border-gray-300 hover:border-[#f27a1a]']"
             >
               <i class="fas fa-chevron-left text-sm"></i>
             </button>
 
-            <button
-              v-if="products.current_page > 3"
-              @click="goToPage(1)"
-              class="px-4 py-2 border border-gray-300 rounded hover:border-[#f27a1a] transition-colors"
-            >
-              1
-            </button>
+            <button v-if="products.current_page > 3" @click="goToPage(1)"
+              class="px-4 py-2 border border-gray-300 rounded hover:border-[#f27a1a] transition-colors">1</button>
             <span v-if="products.current_page > 4" class="px-2">…</span>
 
             <button
@@ -377,38 +330,26 @@ const pageTitle = computed(() => {
               :key="page"
               v-show="page > 0 && page <= products.last_page"
               @click="goToPage(page)"
-              :class="[
-                'px-4 py-2 rounded font-medium transition-colors',
-                page === products.current_page
-                  ? 'bg-[#f27a1a] text-white'
-                  : 'border border-gray-300 hover:border-[#f27a1a]'
-              ]"
-            >
-              {{ page }}
-            </button>
+              :class="['px-4 py-2 rounded font-medium transition-colors',
+                page === products.current_page ? 'bg-[#f27a1a] text-white' : 'border border-gray-300 hover:border-[#f27a1a]']"
+            >{{ page }}</button>
 
             <span v-if="products.current_page < products.last_page - 3" class="px-2">…</span>
-            <button
-              v-if="products.current_page < products.last_page - 2"
-              @click="goToPage(products.last_page)"
-              class="px-4 py-2 border border-gray-300 rounded hover:border-[#f27a1a] transition-colors"
-            >
+            <button v-if="products.current_page < products.last_page - 2" @click="goToPage(products.last_page)"
+              class="px-4 py-2 border border-gray-300 rounded hover:border-[#f27a1a] transition-colors">
               {{ products.last_page }}
             </button>
 
             <button
               @click="goToPage(products.current_page + 1)"
               :disabled="products.current_page === products.last_page"
-              :class="[
-                'px-3 py-2 border rounded transition-colors',
-                products.current_page === products.last_page
-                  ? 'border-gray-200 text-gray-400 cursor-not-allowed'
-                  : 'border-gray-300 hover:border-[#f27a1a]'
-              ]"
+              :class="['px-3 py-2 border rounded transition-colors',
+                products.current_page === products.last_page ? 'border-gray-200 text-gray-400 cursor-not-allowed' : 'border-gray-300 hover:border-[#f27a1a]']"
             >
               <i class="fas fa-chevron-right text-sm"></i>
             </button>
           </div>
+
         </div>
       </div>
     </div>
@@ -417,16 +358,8 @@ const pageTitle = computed(() => {
 
 <style scoped>
 .product-card:hover .favorite-btn,
-.product-card:hover .quick-add-btn {
-  opacity: 1;
-}
-
-.favorite-btn,
-.quick-add-btn {
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
+.product-card:hover .quick-add-btn { opacity: 1; }
+.favorite-btn, .quick-add-btn { opacity: 0; transition: opacity 0.2s; }
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;

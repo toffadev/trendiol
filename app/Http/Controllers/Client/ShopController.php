@@ -15,35 +15,30 @@ class ShopController extends Controller
      */
     public function index(Request $request)
     {
-        // Récupérer la catégorie depuis l'URL (slug)
-        $categorySlug = $request->get('category');
+        $categorySlug    = $request->get('category');
         $currentCategory = null;
-        $categoryIds = [];
+        $categoryIds     = [];
 
         if ($categorySlug) {
             $currentCategory = Category::where('slug', $categorySlug)
                 ->where('is_active', true)
-                ->with(['parent.parent', 'children']) // Pour le breadcrumb et les descendants
+                ->with(['parent.parent', 'children'])
                 ->first();
 
             if ($currentCategory) {
-                // Récupérer tous les IDs (catégorie + descendants)
                 $categoryIds = $this->getCategoryWithDescendants($currentCategory);
             }
         }
 
-        // Construction de la requête produits
         $query = Product::query()
-            ->with(['category:id,name,slug', 'images'])
+            ->with(['category:id,name,slug', 'images', 'sizes']) // ← 'sizes' ajouté
             ->where('is_active', true)
             ->where('stock_quantity', '>', 0);
 
-        // Filtrer par catégorie si présente
         if (!empty($categoryIds)) {
             $query->whereIn('category_id', $categoryIds);
         }
 
-        // Filtrer par recherche
         if ($request->filled('search')) {
             $search = $request->get('search');
             $query->where(function ($q) use ($search) {
@@ -52,7 +47,6 @@ class ShopController extends Controller
             });
         }
 
-        // Filtrer par prix
         if ($request->filled('min_price')) {
             $query->where('price', '>=', $request->get('min_price'));
         }
@@ -60,7 +54,6 @@ class ShopController extends Controller
             $query->where('price', '<=', $request->get('max_price'));
         }
 
-        // Tri
         $sortBy = $request->get('sort', 'bestsellers');
         switch ($sortBy) {
             case 'price_asc':
@@ -72,81 +65,73 @@ class ShopController extends Controller
             case 'newest':
                 $query->latest('created_at');
                 break;
-            case 'bestsellers':
             default:
-                // Pour l'instant, on trie par featured puis par created_at
                 $query->orderBy('is_featured', 'desc')->latest('created_at');
                 break;
         }
 
-        // Pagination
-        $perPage = 12; // 12 produits par page (3x4 ou 2x6)
+        $perPage  = 12;
         $products = $query->paginate($perPage)->withQueryString();
 
-        // Mapper les produits
         $productsData = $products->getCollection()->map(function ($product) {
             return [
-                'id' => $product->id,
-                'name' => $product->name,
-                'slug' => $product->slug,
-                'price' => $product->price,
-                'rating' => rand(30, 50) / 10, // À remplacer par vraie note
-                'reviews_count' => rand(50, 3000), // À remplacer par vrai compte
-                'cart_count' => rand(50, 500), // À remplacer par vrai compte
+                'id'          => $product->id,
+                'name'        => $product->name,
+                'slug'        => $product->slug,
+                'price'       => $product->price,
+                'rating'      => rand(30, 50) / 10,
+                'reviews_count' => rand(50, 3000),
+                'cart_count'  => rand(50, 500),
                 'is_featured' => $product->is_featured,
-                'main_image' => $product->images->where('is_main', true)->first()?->image_path
+                'has_sizes'   => $product->sizes->isNotEmpty(), // ← ajouté
+                'main_image'  => $product->images->where('is_main', true)->first()?->image_path
                     ?? $product->images->first()?->image_path
                     ?? null,
                 'category' => [
-                    'id' => $product->category->id,
+                    'id'   => $product->category->id,
                     'name' => $product->category->name,
                     'slug' => $product->category->slug,
                 ],
             ];
         });
 
-        // Récupérer les catégories pour les filtres
-        // On prend les catégories de niveau 1 et 2 uniquement
         $filterCategories = Category::where('is_active', true)
-            ->whereNotNull('parent_id') // Exclure les racines
+            ->whereNotNull('parent_id')
             ->with('parent')
             ->select('id', 'parent_id', 'name', 'slug')
             ->orderBy('name')
             ->get()
-            ->map(function ($category) {
-                return [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'slug' => $category->slug,
-                    'parent_name' => $category->parent?->name,
-                ];
-            });
+            ->map(fn($category) => [
+                'id'          => $category->id,
+                'name'        => $category->name,
+                'slug'        => $category->slug,
+                'parent_name' => $category->parent?->name,
+            ]);
 
-        // Construire le breadcrumb
         $breadcrumb = $this->buildBreadcrumb($currentCategory);
 
         return Inertia::render('Shop', [
             'products' => [
-                'data' => $productsData,
+                'data'         => $productsData,
                 'current_page' => $products->currentPage(),
-                'last_page' => $products->lastPage(),
-                'per_page' => $products->perPage(),
-                'total' => $products->total(),
-                'links' => $products->links()->elements[0] ?? [],
+                'last_page'    => $products->lastPage(),
+                'per_page'     => $products->perPage(),
+                'total'        => $products->total(),
+                'links'        => $products->links()->elements[0] ?? [],
             ],
-            'currentCategory' => $currentCategory ? [
-                'id' => $currentCategory->id,
+            'currentCategory'  => $currentCategory ? [
+                'id'   => $currentCategory->id,
                 'name' => $currentCategory->name,
                 'slug' => $currentCategory->slug,
             ] : null,
-            'breadcrumb' => $breadcrumb,
+            'breadcrumb'       => $breadcrumb,
             'filterCategories' => $filterCategories,
-            'filters' => [
-                'search' => $request->get('search'),
-                'category' => $categorySlug,
+            'filters'          => [
+                'search'    => $request->get('search'),
+                'category'  => $categorySlug,
                 'min_price' => $request->get('min_price'),
                 'max_price' => $request->get('max_price'),
-                'sort' => $sortBy,
+                'sort'      => $sortBy,
             ],
         ]);
     }

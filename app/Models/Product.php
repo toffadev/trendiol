@@ -44,4 +44,23 @@ class Product extends Model
     {
         return $this->hasMany(OrderItem::class);
     }
+
+    public function sizes(): HasMany
+    {
+        return $this->hasMany(ProductSize::class)->orderBy('sort_order');
+    }
+
+    public function hasSizes(): bool
+    {
+        return $this->sizes()->exists();
+    }
+
+    // Stock total = somme des tailles (si géré par tailles) ou stock_quantity direct
+    public function getTotalStockAttribute(): int
+    {
+        if ($this->hasSizes()) {
+            return $this->sizes->sum('stock_quantity');
+        }
+        return $this->stock_quantity;
+    }
 }

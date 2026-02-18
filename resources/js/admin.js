@@ -5,7 +5,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { route } from 'ziggy-js';
 
 // Initialiser Axios avec le token CSRF
-const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+/* const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
 if (csrfToken) {
   window.axios.defaults.headers.common['X-CSRF-TOKEN'] = csrfToken;
 }
@@ -43,7 +43,7 @@ router.on('error', (event) => {
             window.location.reload();
         });
     }
-});
+}); */
 
 createInertiaApp({
   resolve: (name) => resolvePageComponent(`./Admin/Pages/${name}.vue`, import.meta.glob('./Admin/Pages/**/*.vue')),

@@ -16,7 +16,7 @@ class ProductController extends Controller
     public function index()
     {
 
-        $products = Product::with(['category.parent.parent', 'images'])
+        $products = Product::with(['category.parent.parent', 'images', 'sizes'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -82,13 +82,10 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
-        Log::info('Store product - données reçues:', $request->except('images'));
-
         $validated = $request->validate([
             'category_id'    => [
                 'required',
                 'exists:categories,id',
-                // Vérifier que la catégorie n'est pas une racine
                 function ($attribute, $value, $fail) {
                     $category = Category::find($value);
                     if ($category && is_null($category->parent_id)) {
@@ -105,35 +102,48 @@ class ProductController extends Controller
             'is_active'      => 'boolean',
             'images'         => 'required|array|min:1',
             'images.*'       => 'image|mimes:jpeg,png,jpg,gif,webp|max:8192',
+            // ── Tailles ──────────────────────────────────────────────────────
+            'sizes'              => 'nullable|array',
+            'sizes.*.size'       => 'required_with:sizes|string|max:20',
+            'sizes.*.stock_quantity' => 'required_with:sizes|integer|min:0',
+            // ─────────────────────────────────────────────────────────────────
         ]);
 
         try {
             $validated['slug']        = $this->uniqueSlug($validated['name']);
             $validated['is_featured'] = (bool) ($validated['is_featured'] ?? false);
-            $validated['is_active']   = (bool) ($validated['is_active'] ?? true);
+            $validated['is_active']   = (bool) ($validated['is_active']   ?? true);
 
             $product = Product::create($validated);
 
-            // Enregistrer les images
+            // ── Enregistrer les tailles ───────────────────────────────────────
+            if (!empty($validated['sizes'])) {
+                foreach ($validated['sizes'] as $index => $sizeData) {
+                    if (!empty($sizeData['size'])) {
+                        $product->sizes()->create([
+                            'size'           => $sizeData['size'],
+                            'size_label'     => $sizeData['size'] ?? null,
+                            'stock_quantity' => $sizeData['stock_quantity'] ?? 0,
+                            'sort_order'     => $index,
+                        ]);
+                    }
+                }
+            }
+            // ─────────────────────────────────────────────────────────────────
+
             if ($request->hasFile('images')) {
                 foreach ($request->file('images') as $index => $image) {
                     $path = $image->store('products', 'public');
                     $product->images()->create([
                         'image_path' => Storage::url($path),
-                        'is_main'    => $index === 0, // première image = principale
+                        'is_main'    => $index === 0,
                     ]);
                 }
             }
 
-            Log::info('Produit créé:', ['id' => $product->id, 'name' => $product->name]);
-
             return redirect()->back()->with('success', 'Produit créé avec succès.');
         } catch (\Exception $e) {
-            Log::error('Erreur création produit:', [
-                'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
-            ]);
-
+            Log::error('Erreur création produit:', ['message' => $e->getMessage()]);
             return redirect()->back()
                 ->withErrors(['error' => 'Erreur : ' . $e->getMessage()])
                 ->withInput();
@@ -164,36 +174,54 @@ class ProductController extends Controller
             'is_active'      => 'boolean',
             'images'         => 'nullable|array',
             'images.*'       => 'image|mimes:jpeg,png,jpg,gif,webp|max:8192',
-            // IDs des images existantes à supprimer (optionnel)
             'delete_images'  => 'nullable|array',
             'delete_images.*' => 'integer|exists:product_images,id',
+            // ── Tailles ──────────────────────────────────────────────────────
+            'sizes'                  => 'nullable|array',
+            'sizes.*.size'           => 'required_with:sizes|string|max:20',
+            'sizes.*.stock_quantity' => 'required_with:sizes|integer|min:0',
+            // ─────────────────────────────────────────────────────────────────
         ]);
 
         try {
             $validated['slug']        = $this->uniqueSlug($validated['name'], $product->id);
             $validated['is_featured'] = (bool) ($validated['is_featured'] ?? false);
-            $validated['is_active']   = (bool) ($validated['is_active'] ?? true);
+            $validated['is_active']   = (bool) ($validated['is_active']   ?? true);
 
             $product->update($validated);
 
-            // Supprimer les images marquées pour suppression
+            // ── Synchroniser les tailles ──────────────────────────────────────
+            // On supprime toutes les tailles existantes et on recrée
+            // (approche simple et fiable pour un formulaire admin)
+            $product->sizes()->delete();
+
+            if (!empty($validated['sizes'])) {
+                foreach ($validated['sizes'] as $index => $sizeData) {
+                    if (!empty($sizeData['size'])) {
+                        $product->sizes()->create([
+                            'size'           => $sizeData['size'],
+                            'size_label'     => $sizeData['size'] ?? null,
+                            'stock_quantity' => $sizeData['stock_quantity'] ?? 0,
+                            'sort_order'     => $index,
+                        ]);
+                    }
+                }
+            }
+            // ─────────────────────────────────────────────────────────────────
+
             if (!empty($validated['delete_images'])) {
                 $imagesToDelete = $product->images()->whereIn('id', $validated['delete_images'])->get();
                 foreach ($imagesToDelete as $img) {
                     Storage::disk('public')->delete(str_replace('/storage/', '', $img->image_path));
                     $img->delete();
                 }
-
-                // Si on a supprimé l'image principale, promouvoir la première restante
                 if (!$product->images()->where('is_main', true)->exists()) {
                     $product->images()->first()?->update(['is_main' => true]);
                 }
             }
 
-            // Ajouter les nouvelles images
             if ($request->hasFile('images')) {
                 $hasMain = $product->images()->where('is_main', true)->exists();
-
                 foreach ($request->file('images') as $index => $image) {
                     $path = $image->store('products', 'public');
                     $product->images()->create([
@@ -206,11 +234,7 @@ class ProductController extends Controller
 
             return redirect()->back()->with('success', 'Produit mis à jour avec succès.');
         } catch (\Exception $e) {
-            Log::error('Erreur mise à jour produit:', [
-                'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
-            ]);
-
+            Log::error('Erreur mise à jour produit:', ['message' => $e->getMessage()]);
             return redirect()->back()
                 ->withErrors(['error' => 'Erreur : ' . $e->getMessage()])
                 ->withInput();
