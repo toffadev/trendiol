@@ -106,12 +106,13 @@ const getProductImage = (product) =>
           <i class="fas fa-chevron-right text-gray-600"></i>
         </button>
 
+        
         <div ref="carouselRef"
-          class="grid grid-cols-2 md:flex md:overflow-x-auto scrollbar-hide gap-3 md:gap-4 pb-2">
+          class="grid grid-cols-2 gap-3 pb-2 md:flex md:overflow-x-auto md:gap-4 scrollbar-hide">
           <div
             v-for="product in popularProducts"
             :key="product.id"
-            class="product-card bg-white rounded-lg overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 min-w-[200px] md:min-w-[240px] group relative"
+            class="product-card bg-white rounded-lg overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 md:min-w-[240px] md:flex-shrink-0 group relative"
           >
             <Link :href="`/shop/${product.slug}`" class="block">
               <div class="relative aspect-[3/4] bg-gray-50 overflow-hidden">
