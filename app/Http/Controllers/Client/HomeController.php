@@ -12,27 +12,30 @@ class HomeController extends Controller
     public function index()
     {
         // ── Produits populaires ──────────────────────────────────────────────
-        $popularProducts = Product::with(['category:id,name,slug', 'images', 'sizes']) // ← 'sizes' ajouté
+        $popularProducts = Product::with(['category:id,name,slug', 'images', 'sizes'])
             ->where('is_active', true)
             ->where('is_featured', true)
-            ->where('stock_quantity', '>', 0)
+            ->where(function ($q) {
+                $q->where('stock_quantity', '>', 0)
+                    ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+            })
             ->select('id', 'category_id', 'name', 'slug', 'price', 'stock_quantity')
             ->limit(6)
             ->get()
             ->map(function ($product) {
                 return [
-                    'id'            => $product->id,
-                    'name'          => $product->name,
-                    'slug'          => $product->slug,
-                    'price'         => $product->price,
-                    'rating'        => rand(30, 50) / 10,
-                    'reviews_count' => rand(50, 3000),
-                    'cart_count'    => rand(50, 500),
-                    'cart_info'     => null,
-                    'badge'         => null,
+                    'id'                => $product->id,
+                    'name'              => $product->name,
+                    'slug'              => $product->slug,
+                    'price'             => $product->price,
+                    'rating'            => rand(30, 50) / 10,
+                    'reviews_count'     => rand(50, 3000),
+                    'cart_count'        => rand(50, 500),
+                    'cart_info'         => null,
+                    'badge'             => null,
                     'has_free_shipping' => true,
-                    'has_sizes'     => $product->sizes->isNotEmpty(), // ← ajouté
-                    'main_image'    => $product->images->where('is_main', true)->first()?->image_path
+                    'has_sizes'         => $product->sizes->isNotEmpty(),
+                    'main_image'        => $product->images->where('is_main', true)->first()?->image_path
                         ?? $product->images->first()?->image_path
                         ?? null,
                 ];
@@ -50,27 +53,34 @@ class HomeController extends Controller
         $topCategories = [];
 
         foreach ($categories as $category) {
-            $categoryIds   = $this->getCategoryWithDescendants($category);
+            $categoryIds = $this->getCategoryWithDescendants($category);
+
             $productsCount = Product::whereIn('category_id', $categoryIds)
                 ->where('is_active', true)
-                ->where('stock_quantity', '>', 0)
+                ->where(function ($q) {
+                    $q->where('stock_quantity', '>', 0)
+                        ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+                })
                 ->count();
 
             if ($productsCount > 0) {
-                $products = Product::with(['images', 'sizes']) // ← 'sizes' ajouté
+                $products = Product::with(['images', 'sizes'])
                     ->whereIn('category_id', $categoryIds)
                     ->where('is_active', true)
-                    ->where('stock_quantity', '>', 0)
+                    ->where(function ($q) {
+                        $q->where('stock_quantity', '>', 0)
+                            ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+                    })
                     ->select('id', 'category_id', 'name', 'slug', 'price')
                     ->limit(6)
                     ->get()
                     ->map(function ($product) {
                         return [
-                            'id'        => $product->id,
-                            'name'      => $product->name,
-                            'slug'      => $product->slug,
-                            'price'     => $product->price,
-                            'has_sizes' => $product->sizes->isNotEmpty(), // ← ajouté
+                            'id'         => $product->id,
+                            'name'       => $product->name,
+                            'slug'       => $product->slug,
+                            'price'      => $product->price,
+                            'has_sizes'  => $product->sizes->isNotEmpty(),
                             'main_image' => $product->images->where('is_main', true)->first()?->image_path
                                 ?? $product->images->first()?->image_path
                                 ?? null,
@@ -93,20 +103,23 @@ class HomeController extends Controller
         }
 
         // ── Produits suggérés ────────────────────────────────────────────────
-        $suggestedProducts = Product::with(['images', 'sizes']) // ← 'sizes' ajouté
+        $suggestedProducts = Product::with(['images', 'sizes'])
             ->where('is_active', true)
-            ->where('stock_quantity', '>', 0)
+            ->where(function ($q) {
+                $q->where('stock_quantity', '>', 0)
+                    ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+            })
             ->select('id', 'name', 'slug', 'price')
             ->inRandomOrder()
             ->limit(6)
             ->get()
             ->map(function ($product) {
                 return [
-                    'id'        => $product->id,
-                    'name'      => $product->name,
-                    'slug'      => $product->slug,
-                    'price'     => $product->price,
-                    'has_sizes' => $product->sizes->isNotEmpty(), // ← ajouté
+                    'id'         => $product->id,
+                    'name'       => $product->name,
+                    'slug'       => $product->slug,
+                    'price'      => $product->price,
+                    'has_sizes'  => $product->sizes->isNotEmpty(),
                     'main_image' => $product->images->where('is_main', true)->first()?->image_path
                         ?? $product->images->first()?->image_path
                         ?? null,
@@ -114,8 +127,8 @@ class HomeController extends Controller
             });
 
         return Inertia::render('Home', [
-            'popularProducts'  => $popularProducts,
-            'topCategories'    => $topCategories,
+            'popularProducts'   => $popularProducts,
+            'topCategories'     => $topCategories,
             'suggestedProducts' => $suggestedProducts,
         ]);
     }

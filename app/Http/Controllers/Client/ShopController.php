@@ -10,9 +10,6 @@ use Inertia\Inertia;
 
 class ShopController extends Controller
 {
-    /**
-     * Afficher la page boutique avec filtres
-     */
     public function index(Request $request)
     {
         $categorySlug    = $request->get('category');
@@ -31,9 +28,12 @@ class ShopController extends Controller
         }
 
         $query = Product::query()
-            ->with(['category:id,name,slug', 'images', 'sizes']) // ← 'sizes' ajouté
+            ->with(['category:id,name,slug', 'images', 'sizes'])
             ->where('is_active', true)
-            ->where('stock_quantity', '>', 0);
+            ->where(function ($q) {
+                $q->where('stock_quantity', '>', 0)
+                    ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+            });
 
         if (!empty($categoryIds)) {
             $query->whereIn('category_id', $categoryIds);
@@ -75,19 +75,19 @@ class ShopController extends Controller
 
         $productsData = $products->getCollection()->map(function ($product) {
             return [
-                'id'          => $product->id,
-                'name'        => $product->name,
-                'slug'        => $product->slug,
-                'price'       => $product->price,
-                'rating'      => rand(30, 50) / 10,
+                'id'            => $product->id,
+                'name'          => $product->name,
+                'slug'          => $product->slug,
+                'price'         => $product->price,
+                'rating'        => rand(30, 50) / 10,
                 'reviews_count' => rand(50, 3000),
-                'cart_count'  => rand(50, 500),
-                'is_featured' => $product->is_featured,
-                'has_sizes'   => $product->sizes->isNotEmpty(), // ← ajouté
-                'main_image'  => $product->images->where('is_main', true)->first()?->image_path
+                'cart_count'    => rand(50, 500),
+                'is_featured'   => $product->is_featured,
+                'has_sizes'     => $product->sizes->isNotEmpty(),
+                'main_image'    => $product->images->where('is_main', true)->first()?->image_path
                     ?? $product->images->first()?->image_path
                     ?? null,
-                'category' => [
+                'category'      => [
                     'id'   => $product->category->id,
                     'name' => $product->category->name,
                     'slug' => $product->category->slug,
@@ -136,24 +136,18 @@ class ShopController extends Controller
         ]);
     }
 
-    /**
-     * Récupérer l'ID de la catégorie + tous ses descendants
-     */
     protected function getCategoryWithDescendants(Category $category): array
     {
         $ids = [$category->id];
 
-        // Si la catégorie a des enfants déjà chargés
         if ($category->relationLoaded('children') && $category->children->isNotEmpty()) {
             foreach ($category->children as $child) {
                 $ids[] = $child->id;
 
-                // Charger les petits-enfants si nécessaire
                 if (!$child->relationLoaded('children')) {
                     $child->load('children');
                 }
 
-                // Si l'enfant a lui-même des enfants (petits-enfants)
                 if ($child->children->isNotEmpty()) {
                     foreach ($child->children as $grandChild) {
                         $ids[] = $grandChild->id;
@@ -165,9 +159,6 @@ class ShopController extends Controller
         return $ids;
     }
 
-    /**
-     * Construire le fil d'Ariane (breadcrumb)
-     */
     protected function buildBreadcrumb(?Category $category): array
     {
         if (!$category) {
@@ -177,42 +168,17 @@ class ShopController extends Controller
             ];
         }
 
-        $breadcrumb = [
-            ['label' => 'Home', 'url' => route('home')],
-        ];
+        $breadcrumb = [['label' => 'Home', 'url' => route('home')]];
 
-        // Si la catégorie a un grand-parent (niveau 2)
         if ($category->parent && $category->parent->parent) {
-            $breadcrumb[] = [
-                'label' => $category->parent->parent->name,
-                'url' => route('shop', ['category' => $category->parent->parent->slug]),
-            ];
-            $breadcrumb[] = [
-                'label' => $category->parent->name,
-                'url' => route('shop', ['category' => $category->parent->slug]),
-            ];
-            $breadcrumb[] = [
-                'label' => $category->name,
-                'url' => null,
-            ];
-        }
-        // Si la catégorie a un parent (niveau 1)
-        elseif ($category->parent) {
-            $breadcrumb[] = [
-                'label' => $category->parent->name,
-                'url' => route('shop', ['category' => $category->parent->slug]),
-            ];
-            $breadcrumb[] = [
-                'label' => $category->name,
-                'url' => null,
-            ];
-        }
-        // Catégorie racine (niveau 0)
-        else {
-            $breadcrumb[] = [
-                'label' => $category->name,
-                'url' => null,
-            ];
+            $breadcrumb[] = ['label' => $category->parent->parent->name, 'url' => route('shop', ['category' => $category->parent->parent->slug])];
+            $breadcrumb[] = ['label' => $category->parent->name,         'url' => route('shop', ['category' => $category->parent->slug])];
+            $breadcrumb[] = ['label' => $category->name,                 'url' => null];
+        } elseif ($category->parent) {
+            $breadcrumb[] = ['label' => $category->parent->name, 'url' => route('shop', ['category' => $category->parent->slug])];
+            $breadcrumb[] = ['label' => $category->name,         'url' => null];
+        } else {
+            $breadcrumb[] = ['label' => $category->name, 'url' => null];
         }
 
         return $breadcrumb;
