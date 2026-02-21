@@ -11,6 +11,20 @@ class HomeController extends Controller
 {
     public function index()
     {
+        // ── Catégories avec parent (niveau 1 uniquement) ──────────────────────
+        $rootCategories = Category::whereNotNull('parent_id')
+            ->whereHas('parent', fn($q) => $q->whereNull('parent_id'))
+            ->where('is_active', true)
+            ->select('id', 'name', 'slug', 'image')
+            ->orderBy('id')
+            ->get()
+            ->map(fn($cat) => [
+                'id'    => $cat->id,
+                'name'  => $cat->name,
+                'slug'  => $cat->slug,
+                'image' => $cat->image,
+            ]);
+
         // ── Produits populaires ──────────────────────────────────────────────
         $popularProducts = Product::with(['category:id,name,slug', 'images', 'sizes'])
             ->where('is_active', true)
@@ -102,6 +116,21 @@ class HomeController extends Controller
             }
         }
 
+        // ── Catégories rectangulaires (niveau 1 uniquement, avec parent racine) ─
+        $rectangleCategories = Category::whereNotNull('parent_id')
+            ->whereHas('parent', fn($q) => $q->whereNull('parent_id'))
+            ->where('is_active', true)
+            ->select('id', 'name', 'slug', 'image')
+            ->orderBy('id')
+            ->limit(8)
+            ->get()
+            ->map(fn($cat) => [
+                'id'    => $cat->id,
+                'name'  => $cat->name,
+                'slug'  => $cat->slug,
+                'image' => $cat->image,
+            ]);
+
         // ── Produits suggérés ────────────────────────────────────────────────
         $suggestedProducts = Product::with(['images', 'sizes'])
             ->where('is_active', true)
@@ -127,9 +156,11 @@ class HomeController extends Controller
             });
 
         return Inertia::render('Home', [
-            'popularProducts'   => $popularProducts,
-            'topCategories'     => $topCategories,
-            'suggestedProducts' => $suggestedProducts,
+            'rootCategories'      => $rootCategories,
+            'popularProducts'     => $popularProducts,
+            'topCategories'       => $topCategories,
+            'rectangleCategories' => $rectangleCategories,
+            'suggestedProducts'   => $suggestedProducts,
         ]);
     }
 

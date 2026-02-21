@@ -30,7 +30,7 @@ class ProductDetailController extends Controller
             'sku'            => $product->sku,
             'is_featured'    => $product->is_featured,
             'rating'         => rand(30, 50) / 10,
-            'reviews_count'  => rand(50, 3000),
+            'reviews_count'  => rand(50, 70000),
             'has_sizes'      => $hasSizes,
             'sizes'          => $product->sizes->map(fn($s) => [
                 'id'             => $s->id,
@@ -54,25 +54,48 @@ class ProductDetailController extends Controller
                 ?? null,
         ];
 
+        // Produits similaires : on prend jusqu'à 12 produits
+        // D'abord dans la même catégorie, puis on complète avec d'autres si besoin
         $similarProducts = Product::where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->where('is_active', true)
-            ->where('stock_quantity', '>', 0)
-            ->with('images')
+            ->where(function ($q) {
+                $q->where('stock_quantity', '>', 0)
+                    ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+            })
+            ->with(['images', 'sizes'])
             ->inRandomOrder()
-            ->limit(6)
-            ->get()
-            ->map(fn($p) => [
-                'id'           => $p->id,
-                'name'         => $p->name,
-                'slug'         => $p->slug,
-                'price'        => $p->price,
-                'rating'       => rand(30, 50) / 10,
-                'reviews_count' => rand(50, 3000),
-                'main_image'   => $p->images->where('is_main', true)->first()?->image_path
-                    ?? $p->images->first()?->image_path
-                    ?? null,
-            ]);
+            ->limit(12)
+            ->get();
+
+        // Si moins de 6 produits similaires dans la catégorie, on complète
+        if ($similarProducts->count() < 6) {
+            $existingIds   = $similarProducts->pluck('id')->push($product->id);
+            $complementary = Product::whereNotIn('id', $existingIds)
+                ->where('is_active', true)
+                ->where(function ($q) {
+                    $q->where('stock_quantity', '>', 0)
+                        ->orWhereHas('sizes', fn($s) => $s->where('stock_quantity', '>', 0));
+                })
+                ->with(['images', 'sizes'])
+                ->inRandomOrder()
+                ->limit(12 - $similarProducts->count())
+                ->get();
+
+            $similarProducts = $similarProducts->merge($complementary);
+        }
+
+        $similarProducts = $similarProducts->map(fn($p) => [
+            'id'            => $p->id,
+            'name'          => $p->name,
+            'slug'          => $p->slug,
+            'price'         => $p->price,
+            'rating'        => rand(30, 50) / 10,
+            'reviews_count' => rand(50, 70000),
+            'main_image'    => $p->images->where('is_main', true)->first()?->image_path
+                ?? $p->images->first()?->image_path
+                ?? null,
+        ]);
 
         $breadcrumb = $this->buildBreadcrumb($product->category, $product);
 
