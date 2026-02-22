@@ -186,8 +186,7 @@ const promoBanners = [
           <div
             v-for="product in popularProducts"
             :key="product.id"
-            class="product-card bg-white rounded-lg overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 group relative flex-shrink-0"
-            style="width: calc((100% - 5 * 0.75rem) / 6);"
+            class="product-card bg-white rounded-lg overflow-hidden cursor-pointer transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 group relative flex-shrink-0 w-[calc((100%-0.75rem)/2)] md:w-[calc((100%-5*0.75rem)/6)]"
           >
             <Link :href="`/shop/${product.slug}`" class="block">
 
